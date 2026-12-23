@@ -139,7 +139,18 @@ PERSON_TAGS = {"田": "B-PERSON", "中": "I-PERSON"}
 
 class ImportTest(unittest.TestCase):
     def test_public_names(self) -> None:
-        self.assertEqual(tsuitate.__all__, ["Detector", "Entity", "mask_text"])
+        self.assertEqual(
+            tsuitate.__all__,
+            [
+                "Detector",
+                "Entity",
+                "mask_text",
+                "Masked",
+                "PlaceholderCollisionError",
+                "mask_reversible_text",
+                "restore_text",
+            ],
+        )
         self.assertIs(tsuitate.Detector, Detector)
         self.assertIs(tsuitate.Entity, Entity)
         self.assertTrue(callable(tsuitate.mask_text))
@@ -431,6 +442,84 @@ class DetectErrorTest(unittest.TestCase):
             detector.detect("田中です")
         self.assertIn("logits", str(caught.exception))
 
+
+@unittest.skipUnless(HAS_TORCH, "torch が入っていない")
+class MaskReversibleTest(unittest.TestCase):
+    TAGS = {**PERSON_TAGS, "東": "B-ADDRESS", "京": "I-ADDRESS"}
+
+    def test_mask_reversible(self) -> None:
+        detector = Detector(FakeTokenizer(), FakeModel(self.TAGS))
+        text = "私は田中、東京在住。田中です"
+        masked = detector.mask_reversible(text)
+        self.assertIsInstance(masked, tsuitate.Masked)
+        self.assertEqual(masked.text, "私は[PERSON_1]、[ADDRESS_1]在住。[PERSON_1]です")
+        self.assertEqual(masked.mapping, {"[PERSON_1]": "田中", "[ADDRESS_1]": "東京"})
+        self.assertEqual(masked.restore(masked.text), text)
+        self.assertEqual(
+            masked,
+            tsuitate.mask_reversible_text(
+                text, [(e.start, e.end, e.label) for e in detector.detect(text)]
+            ),
+        )
+
+    def test_mapping_is_carried_over(self) -> None:
+        tags = {**self.TAGS, "中": "B-PERSON", "田": "I-PERSON"}
+        detector = Detector(FakeTokenizer(), FakeModel(tags))
+        first = detector.mask_reversible("中田です")
+        self.assertEqual(first.mapping, {"[PERSON_1]": "中田"})
+        text = "田と中田、東京在住"
+        self.assertEqual(
+            detector.detect(text),
+            [
+                Entity(0, 1, "PERSON", "田"),
+                Entity(2, 4, "PERSON", "中田"),
+                Entity(5, 7, "ADDRESS", "東京"),
+            ],
+        )
+        second = detector.mask_reversible(text, mapping=first.mapping)
+        self.assertEqual(second.text, "[PERSON_2]と[PERSON_1]、[ADDRESS_1]在住")
+        self.assertEqual(
+            list(second.mapping.items()),
+            [("[PERSON_1]", "中田"), ("[PERSON_2]", "田"), ("[ADDRESS_1]", "東京")],
+        )
+        self.assertEqual(first.mapping, {"[PERSON_1]": "中田"})
+        self.assertEqual(second.restore(second.text), text)
+
+    def test_no_entities(self) -> None:
+        detector = Detector(FakeTokenizer(), FakeModel())
+        masked = detector.mask_reversible("こんにちは")
+        self.assertEqual(masked.text, "こんにちは")
+        self.assertEqual(masked.mapping, {})
+        given = {"[PERSON_1]": "田中"}
+        masked = detector.mask_reversible("こんにちは", mapping=given)
+        self.assertEqual(masked.text, "こんにちは")
+        self.assertEqual(masked.mapping, given)
+        self.assertIsNot(masked.mapping, given)
+
+    def test_mapping_is_keyword_only(self) -> None:
+        detector = Detector(FakeTokenizer(), FakeModel(self.TAGS))
+        with self.assertRaises(TypeError):
+            detector.mask_reversible("田中です", {})
+
+    def test_mapping_key_in_text_fails_before_inference(self) -> None:
+        model = FakeModel(self.TAGS)
+        detector = Detector(FakeTokenizer(), model)
+        with self.assertRaises(tsuitate.PlaceholderCollisionError) as caught:
+            detector.mask_reversible(
+                "[PERSON_1]と田中です", mapping={"[PERSON_1]": "佐藤"}
+            )
+        self.assertIn("[PERSON_1]", str(caught.exception))
+        self.assertEqual(model.window_lengths, [])
+
+    def test_invalid_mapping_key_fails_before_inference(self) -> None:
+        for key in ("<NAME>", "", "[PERSON_01]", 1):
+            with self.subTest(key=key):
+                model = FakeModel(self.TAGS)
+                detector = Detector(FakeTokenizer(), model)
+                with self.assertRaises(ValueError) as caught:
+                    detector.mask_reversible("田中です", mapping={key: "佐藤"})
+                self.assertIs(type(caught.exception), ValueError)
+                self.assertEqual(model.window_lengths, [])
 
 
 @unittest.skipUnless(HAS_TORCH, "torch が入っていない")

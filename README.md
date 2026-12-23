@@ -58,6 +58,46 @@ mask_text(text, [(e.start, e.end, e.label) for e in entities])
 # [PERSON]（[PHONE_NUMBER]）に、東京都渋谷区神宮前1-2-3 青葉ビル401 宛ての請求書を送ってください。
 ```
 
+### Mask and restore
+
+`mask_reversible` replaces each piece of PII with a numbered placeholder and returns the mapping from placeholders to the original strings. Send the masked text to the LLM, then restore the placeholders in its reply.
+
+```python
+text = "山田太郎さん（090-1234-5678）と佐藤花子さんに、請求書を送ってください。山田太郎さんには電話もお願いします。"
+
+masked = detector.mask_reversible(text)
+masked.text
+# [PERSON_1]（[PHONE_NUMBER_1]）と[PERSON_2]さんに、請求書を送ってください。[PERSON_1]には電話もお願いします。
+masked.mapping
+# {'[PERSON_1]': '山田太郎さん', '[PHONE_NUMBER_1]': '090-1234-5678', '[PERSON_2]': '佐藤花子'}
+
+reply = "[PERSON_2]に請求書を送りました。[PERSON_1]には[PHONE_NUMBER_1]へ電話します。"  # from the LLM
+masked.restore(reply)
+# 佐藤花子に請求書を送りました。山田太郎さんには090-1234-5678へ電話します。
+```
+
+Numbers are assigned per category in order of appearance. The same string in the same category always gets the same placeholder. `masked.restore(masked.text)` always returns the original text.
+
+In a conversation, pass the previous mapping so that placeholders stay consistent across messages.
+
+```python
+masked2 = detector.mask_reversible(
+    "鈴木一郎さんにも同じ請求書を送ってください。山田太郎さんへの電話は不要になりました。",
+    mapping=masked.mapping,
+)
+masked2.text
+# [PERSON_3]にも同じ請求書を送ってください。[PERSON_1]への電話は不要になりました。
+```
+
+Notes:
+
+- The mapping contains the original PII. Keep it on your side; do not send it to the LLM or write it to logs. `repr(masked)` does not include it
+- Strings are matched exactly. Different spellings of the same person (such as "山田" and "山田太郎") get different placeholders
+- If the input already contains a placeholder from the mapping you pass (for example, the user typed `[PERSON_1]`), `PlaceholderCollisionError` (a subclass of `ValueError`) is raised
+- A placeholder that the LLM rewrites (for example, by dropping the brackets) is not restored
+
+To use your own spans, call `mask_reversible_text(text, entities, mapping=None)` and `restore_text(text, mapping)`.
+
 ### Options
 
 ```python

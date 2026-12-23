@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 # ---------------------------------------------------------------------------
 # トークンの窓
@@ -227,6 +227,28 @@ def resolve_overlaps(
 # ---------------------------------------------------------------------------
 
 
+def iter_checked_spans(
+    text: str, entities: Sequence[tuple[int, int, str]]
+) -> Iterator[tuple[int, int, str]]:
+    """`entities` を `(start, end)` の昇順に並べ、検査を通ったスパンを順に返す。
+
+    範囲外のスパンと、前のスパンと重なるスパンは `ValueError`。隣り合うスパンは許す。
+    """
+    position = 0
+    for start, end, label in sorted(entities, key=lambda e: (e[0], e[1])):
+        if not 0 <= start < end <= len(text):
+            raise ValueError(
+                f"スパンが範囲外: start={start}, end={end}, text の長さ={len(text)}"
+            )
+        if start < position:
+            raise ValueError(
+                f"スパンが前のスパンと重なる: start={start}, end={end}, "
+                f"前のスパンの end={position}"
+            )
+        yield start, end, label
+        position = end
+
+
 def mask_text(
     text: str,
     entities: Sequence[tuple[int, int, str]],
@@ -240,16 +262,7 @@ def mask_text(
     """
     parts: list[str] = []
     position = 0
-    for start, end, label in sorted(entities, key=lambda e: (e[0], e[1])):
-        if not 0 <= start < end <= len(text):
-            raise ValueError(
-                f"スパンが範囲外: start={start}, end={end}, text の長さ={len(text)}"
-            )
-        if start < position:
-            raise ValueError(
-                f"スパンが前のスパンと重なる: start={start}, end={end}, "
-                f"前のスパンの end={position}"
-            )
+    for start, end, label in iter_checked_spans(text, entities):
         parts.append(text[position:start])
         parts.append(template.replace("{label}", label))
         position = end

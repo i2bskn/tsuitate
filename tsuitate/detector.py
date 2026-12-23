@@ -6,9 +6,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from .reversible import Masked, _check_mapping, mask_reversible_text
 from .spans import (
     choose_window,
     decode_bio,
@@ -206,4 +207,18 @@ class Detector:
         """検出した個人情報を、`template` の `{label}` をラベルに置き換えた文字列にする。"""
         return mask_text(
             text, [(e.start, e.end, e.label) for e in self.detect(text)], template
+        )
+
+    def mask_reversible(
+        self, text: str, *, mapping: Mapping[str, str] | None = None
+    ) -> Masked:
+        """検出した個人情報を番号付きのプレースホルダーに置き換え、元の文字列との対応を返す。
+
+        `mapping` に前回の結果の `Masked.mapping` を渡すと、同じ文字列は同じ
+        プレースホルダーになる。詳しくは `mask_reversible_text` を参照。
+        """
+        # `mapping` の検査で失敗する入力は、推論の前に失敗させる。
+        _check_mapping(text, mapping)
+        return mask_reversible_text(
+            text, [(e.start, e.end, e.label) for e in self.detect(text)], mapping=mapping
         )
