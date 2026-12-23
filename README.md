@@ -5,7 +5,7 @@
 ```python
 from tsuitate import Detector
 
-detector = Detector.from_pretrained("i2bskn/tsuitate")
+detector = Detector.from_pretrained("i2bskn/tsuitate-v0.1")
 text = "山田太郎さん（090-1234-5678）に、東京都渋谷区神宮前1-2-3 青葉ビル401 宛ての請求書を送ってください。"
 
 print(detector.mask(text))
@@ -60,7 +60,7 @@ mask_text(text, [(e.start, e.end, e.label) for e in entities])
 
 ```python
 detector = Detector.from_pretrained(
-    "i2bskn/tsuitate", device="cpu", max_length=512, stride=256, revision=None
+    "i2bskn/tsuitate-v0.1", device="cpu", max_length=512, stride=256, revision=None
 )
 ```
 
@@ -69,9 +69,11 @@ detector = Detector.from_pretrained(
 | `device` | `"cpu"` | 推論に使うデバイス。`"mps"`・`"cuda"` も渡せる |
 | `max_length` | `512` | 1回の推論に入れるトークン数の上限 |
 | `stride` | `256` | 長い文章を分けるときのずらし幅 |
-| `revision` | `None` | 読み込むモデルの版。Hugging Face のリポジトリのタグ・ブランチ・コミットのハッシュを渡す。渡さなければ最新のものを読む |
+| `revision` | `None` | Hugging Face のリポジトリのブランチ・タグ・コミットのハッシュ。渡さなければ `main` を読む |
 
 `max_length` を超える文章は、`stride` ずつずらした窓に分けて推論する。文章の長さに上限はない。
+
+モデルは版ごとに別のリポジトリで公開する（`i2bskn/tsuitate-v0.1` など）。同じ名前のリポジトリの重みを、あとから入れ替えることはしない。
 
 ## 検出するカテゴリ
 
@@ -113,7 +115,7 @@ detector = Detector.from_pretrained(
 
 比べた相手は [ssl-jp/pii-ja-ner-onnx](https://huggingface.co/ssl-jp/pii-ja-ner-onnx)・[NagaYu/sumi-ja-pii](https://huggingface.co/NagaYu/sumi-ja-pii)（ONNX INT8）・[openai/privacy-filter](https://huggingface.co/openai/privacy-filter)。相手が対応していないカテゴリは、そのモデルの漏洩率の分母から外した。
 
-Sumi の作者が公開している評価データでは、個人情報を含まない文章2,000件での誤検出率が衝立は9.5%、Sumi は0.8%で、Sumi のほうが少ない。ほかの評価セットでの値と学習データの構成は、[モデルカード](https://huggingface.co/i2bskn/tsuitate)にある。
+Sumi の作者が公開している評価データでは、個人情報を含まない文章2,000件での誤検出率が衝立は9.5%、Sumi は0.8%で、Sumi のほうが少ない。ほかの評価セットでの値と学習データの構成は、[モデルカード](https://huggingface.co/i2bskn/tsuitate-v0.1)にある。
 
 ## 限界
 
