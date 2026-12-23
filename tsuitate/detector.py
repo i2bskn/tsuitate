@@ -121,12 +121,20 @@ class Detector:
         device: str = "cpu",
         max_length: int = 512,
         stride: int = 256,
+        revision: str | None = None,
     ) -> Detector:
-        """保存されたモデル（ディレクトリまたは Hugging Face のモデル名）を読む。"""
+        """保存されたモデル（ディレクトリまたは Hugging Face のモデル名）を読む。
+
+        `revision` には Hugging Face のリポジトリのタグ・ブランチ・コミットのハッシュを渡す。
+        渡さなければ最新のものを読む。
+        """
         from transformers import AutoModelForTokenClassification, AutoTokenizer
 
-        tokenizer = AutoTokenizer.from_pretrained(model_name_or_path)
-        model = AutoModelForTokenClassification.from_pretrained(model_name_or_path)
+        kwargs = {} if revision is None else {"revision": revision}
+        tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, **kwargs)
+        model = AutoModelForTokenClassification.from_pretrained(
+            model_name_or_path, **kwargs
+        )
         return cls(
             tokenizer, model, device=device, max_length=max_length, stride=stride
         )

@@ -59,7 +59,9 @@ mask_text(text, [(e.start, e.end, e.label) for e in entities])
 ### 設定
 
 ```python
-detector = Detector.from_pretrained("i2bskn/tsuitate", device="cpu", max_length=512, stride=256)
+detector = Detector.from_pretrained(
+    "i2bskn/tsuitate", device="cpu", max_length=512, stride=256, revision=None
+)
 ```
 
 | 引数 | 既定 | 内容 |
@@ -67,6 +69,7 @@ detector = Detector.from_pretrained("i2bskn/tsuitate", device="cpu", max_length=
 | `device` | `"cpu"` | 推論に使うデバイス。`"mps"`・`"cuda"` も渡せる |
 | `max_length` | `512` | 1回の推論に入れるトークン数の上限 |
 | `stride` | `256` | 長い文章を分けるときのずらし幅 |
+| `revision` | `None` | 読み込むモデルの版。Hugging Face のリポジトリのタグ・ブランチ・コミットのハッシュを渡す。渡さなければ最新のものを読む |
 
 `max_length` を超える文章は、`stride` ずつずらした窓に分けて推論する。文章の長さに上限はない。
 

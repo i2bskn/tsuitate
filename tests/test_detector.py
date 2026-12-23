@@ -432,5 +432,48 @@ class DetectErrorTest(unittest.TestCase):
         self.assertIn("logits", str(caught.exception))
 
 
+
+@unittest.skipUnless(HAS_TORCH, "torch が入っていない")
+class FromPretrainedTest(unittest.TestCase):
+    def _load(self, **kwargs):
+        from unittest import mock
+
+        calls = []
+
+        def fake(kind):
+            def from_pretrained(name, **kw):
+                calls.append((kind, name, kw))
+                return FakeTokenizer() if kind == "tokenizer" else FakeModel()
+
+            return from_pretrained
+
+        with (
+            mock.patch("transformers.AutoTokenizer.from_pretrained", fake("tokenizer")),
+            mock.patch(
+                "transformers.AutoModelForTokenClassification.from_pretrained",
+                fake("model"),
+            ),
+        ):
+            detector = Detector.from_pretrained("someone/model", **kwargs)
+        return detector, calls
+
+    def test_without_revision_passes_no_revision(self) -> None:
+        detector, calls = self._load()
+        self.assertIsInstance(detector, Detector)
+        self.assertEqual(
+            calls, [("tokenizer", "someone/model", {}), ("model", "someone/model", {})]
+        )
+
+    def test_revision_is_passed_to_both(self) -> None:
+        _, calls = self._load(revision="v0.1.0")
+        self.assertEqual(
+            calls,
+            [
+                ("tokenizer", "someone/model", {"revision": "v0.1.0"}),
+                ("model", "someone/model", {"revision": "v0.1.0"}),
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
