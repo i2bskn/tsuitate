@@ -1,6 +1,6 @@
-# 衝立（ついたて）
+# Tsuitate (衝立)
 
-日本語の文章から個人情報を検出してマスキングする Python パッケージ。外部の LLM へ送るプロンプトやチャットの文章を、送る前にマスキングする用途のために作った。CPU で動く。
+A Python package that detects and masks personally identifiable information (PII) in Japanese text. It is built for masking prompts and chat messages before they are sent to an external LLM, and it runs on CPU.
 
 ```python
 from tsuitate import Detector
@@ -12,17 +12,19 @@ print(detector.mask(text))
 # [PERSON]（[PHONE_NUMBER]）に、[ADDRESS] 宛ての請求書を送ってください。
 ```
 
-## インストール
+On a held-out set of 150 synthetic prompts, Tsuitate leaves 1.3% of the PII in pasted documents unmasked. Three existing models measured on the same machine leave 10.4% to 38.8%. See [Evaluation](#evaluation).
+
+## Installation
 
 ```bash
 pip install tsuitate
 ```
 
-Python 3.10 以上で動く。依存は `torch` と `transformers`（4.48.0 以上）。モデルの重み（約281MB）は、最初に `from_pretrained` を呼んだときに Hugging Face からダウンロードされる。
+Requires Python 3.10 or later. The dependencies are `torch` and `transformers` (4.48.0 or later). The model weights (about 281 MB) are downloaded from Hugging Face the first time `from_pretrained` is called.
 
-## 使い方
+## Usage
 
-### 検出する
+### Detect
 
 ```python
 for entity in detector.detect(text):
@@ -32,9 +34,9 @@ for entity in detector.detect(text):
 # 23 45 ADDRESS 東京都渋谷区神宮前1-2-3 青葉ビル401
 ```
 
-`detect` は `Entity` の列を返す。`start`・`end` は文章の中の位置（文字単位。`end` の位置の文字は含まない）、`label` はカテゴリ、`text` はその部分の文字列。
+`detect` returns a list of `Entity`. `start` and `end` are positions in the text (in characters; the character at `end` is not included), `label` is the category, and `text` is the matched string.
 
-### マスキングする
+### Mask
 
 ```python
 detector.mask(text)
@@ -44,9 +46,9 @@ detector.mask(text, "■■■")
 # ■■■（■■■）に、■■■ 宛ての請求書を送ってください。
 ```
 
-2つ目の引数の `{label}` はカテゴリ名に置き換わる。既定は `"[{label}]"`。
+`{label}` in the second argument is replaced with the category name. The default is `"[{label}]"`.
 
-自分で選んだスパンだけを置き換えるときは `mask_text` を使う。
+To replace only the spans you choose, use `mask_text`.
 
 ```python
 from tsuitate import mask_text
@@ -56,7 +58,7 @@ mask_text(text, [(e.start, e.end, e.label) for e in entities])
 # [PERSON]（[PHONE_NUMBER]）に、東京都渋谷区神宮前1-2-3 青葉ビル401 宛ての請求書を送ってください。
 ```
 
-### 設定
+### Options
 
 ```python
 detector = Detector.from_pretrained(
@@ -64,74 +66,78 @@ detector = Detector.from_pretrained(
 )
 ```
 
-| 引数 | 既定 | 内容 |
+| Argument | Default | Description |
 |---|---|---|
-| `device` | `"cpu"` | 推論に使うデバイス。`"mps"`・`"cuda"` も渡せる |
-| `max_length` | `512` | 1回の推論に入れるトークン数の上限 |
-| `stride` | `256` | 長い文章を分けるときのずらし幅 |
-| `revision` | `None` | Hugging Face のリポジトリのブランチ・タグ・コミットのハッシュ。渡さなければ `main` を読む |
+| `device` | `"cpu"` | Device used for inference. `"mps"` and `"cuda"` are also accepted |
+| `max_length` | `512` | Maximum number of tokens in one forward pass |
+| `stride` | `256` | Shift between windows when a long text is split |
+| `revision` | `None` | Branch, tag, or commit hash of the Hugging Face repository. `main` is used when omitted |
 
-`max_length` を超える文章は、`stride` ずつずらした窓に分けて推論する。文章の長さに上限はない。
+Text longer than `max_length` is split into windows shifted by `stride`. There is no limit on the length of the text.
 
-モデルは版ごとに別のリポジトリで公開する（`i2bskn/tsuitate-v0.1` など）。同じ名前のリポジトリの重みを、あとから入れ替えることはしない。
+Each model version is published in its own repository (such as `i2bskn/tsuitate-v0.1`). The weights in a repository are not replaced after release.
 
-## 検出するカテゴリ
+## Categories
 
-| カテゴリ | 対象 |
+| Category | What it covers |
 |---|---|
-| `PERSON` | 個人の氏名（姓のみ・名のみ・かな・ローマ字を含む） |
-| `ADDRESS` | 町名・番地・建物名・部屋番号のいずれかを含む住所 |
-| `POSTAL_CODE` | 郵便番号 |
-| `DATE_OF_BIRTH` | 生年月日 |
-| `PHONE_NUMBER` | 電話番号・FAX番号（国番号・内線を含む） |
-| `EMAIL_ADDRESS` | メールアドレス |
-| `CREDIT_CARD_NUMBER` | クレジットカード・デビットカードの番号 |
-| `BANK_ACCOUNT_NUMBER` | 銀行口座の口座番号 |
-| `MY_NUMBER` | 個人番号（マイナンバー） |
-| `PASSPORT_NUMBER` | 旅券番号 |
-| `DRIVERS_LICENSE_NUMBER` | 運転免許証番号 |
-| `HEALTH_INSURANCE_NUMBER` | 健康保険の被保険者の記号・番号 |
-| `PENSION_NUMBER` | 基礎年金番号 |
-| `RESIDENCE_CARD_NUMBER` | 在留カード番号・特別永住者証明書番号 |
-| `MEMBER_ID` | 社員番号・会員番号・学籍番号・顧客ID・診察券番号 |
+| `PERSON` | Names of individuals (including family name only, given name only, kana, and romaji) |
+| `ADDRESS` | Addresses that include a town name, a block number, a building name, or a room number |
+| `POSTAL_CODE` | Postal codes |
+| `DATE_OF_BIRTH` | Dates of birth |
+| `PHONE_NUMBER` | Phone and fax numbers (including country codes and extensions) |
+| `EMAIL_ADDRESS` | Email addresses |
+| `CREDIT_CARD_NUMBER` | Credit card and debit card numbers |
+| `BANK_ACCOUNT_NUMBER` | Bank account numbers |
+| `MY_NUMBER` | Individual Numbers (My Number) |
+| `PASSPORT_NUMBER` | Passport numbers |
+| `DRIVERS_LICENSE_NUMBER` | Driver's license numbers |
+| `HEALTH_INSURANCE_NUMBER` | Health insurance symbols and numbers of insured persons |
+| `PENSION_NUMBER` | Basic Pension Numbers |
+| `RESIDENCE_CARD_NUMBER` | Residence card numbers and special permanent resident certificate numbers |
+| `MEMBER_ID` | Employee numbers, membership numbers, student numbers, customer IDs, and patient ID card numbers |
 
-このほかに `ORGANIZATION`・`SECRET`・`ACCOUNT_HANDLE`・`IP_ADDRESS` も出力する。下の評価結果は上の15カテゴリのものである。
+The model also outputs `ORGANIZATION`, `SECRET`, `ACCOUNT_HANDLE`, and `IP_ADDRESS`. The evaluation results below cover the 15 categories in the table.
 
-## 評価結果
+## Evaluation
 
-学習中に中身を見ていない評価セット（150件・合成データ）での値。比べた相手はすべて同じ端末（Apple M6）の CPU で動かした。
+Results on an evaluation set (150 synthetic examples) whose contents were not inspected during training. All models were run on the CPU of the same machine (Apple M6).
 
-| 指標 | 衝立 | pii-ja-ner-onnx | Sumi | Privacy Filter |
+| Metric | Tsuitate | pii-ja-ner-onnx | Sumi | Privacy Filter |
 |---|---|---|---|---|
-| 貼り付けた文書での漏洩率 | **1.3%**（11/850） | 10.4%（84/805） | 22.6%（180/798） | 38.8%（330/850） |
-| 短い指示での漏洩率 | **0%**（0/25） | 4.0%（1/25） | 32.0%（8/25） | 64.0%（16/25） |
-| 個人情報に似た文章での誤検出率 | **10.0%**（2/20） | 85.0%（17/20） | 45.0%（9/20） | 45.0%（9/20） |
-| 過剰マスク率 | **3.0%** | 21.6% | 8.8% | 11.2% |
-| 推論時間（1件あたり） | **13ms** | 26ms | 19ms | 194ms |
+| Leak rate on pasted documents | **1.3%** (11/850) | 10.4% (84/805) | 22.6% (180/798) | 38.8% (330/850) |
+| Leak rate on short instructions | **0%** (0/25) | 4.0% (1/25) | 32.0% (8/25) | 64.0% (16/25) |
+| False positive rate on PII-like texts | **10.0%** (2/20) | 85.0% (17/20) | 45.0% (9/20) | 45.0% (9/20) |
+| Over-masking rate | **3.0%** | 21.6% | 8.8% | 11.2% |
+| Inference time per example | **13 ms** | 26 ms | 19 ms | 194 ms |
 
-- **漏洩率**: 正解の個人情報のうち、1文字でも隠し残したものの割合
-- **誤検出率**: 個人情報を含まない文章のうち、1か所でも検出した文章の割合
-- **過剰マスク率**: 検出した文字のうち、個人情報ではなかった文字の割合
+- **Leak rate:** the share of gold PII spans that have at least one character left unmasked
+- **False positive rate:** the share of texts without PII in which at least one span is detected
+- **Over-masking rate:** the share of detected characters that are not PII
 
-比べた相手は [ssl-jp/pii-ja-ner-onnx](https://huggingface.co/ssl-jp/pii-ja-ner-onnx)・[NagaYu/sumi-ja-pii](https://huggingface.co/NagaYu/sumi-ja-pii)（ONNX INT8）・[openai/privacy-filter](https://huggingface.co/openai/privacy-filter)。相手が対応していないカテゴリは、そのモデルの漏洩率の分母から外した。
+The compared models are [ssl-jp/pii-ja-ner-onnx](https://huggingface.co/ssl-jp/pii-ja-ner-onnx), [NagaYu/sumi-ja-pii](https://huggingface.co/NagaYu/sumi-ja-pii) (ONNX INT8), and [openai/privacy-filter](https://huggingface.co/openai/privacy-filter). Categories that a model does not support are excluded from the denominator of that model's leak rate.
 
-Sumi の作者が公開している評価データでは、個人情報を含まない文章2,000件での誤検出率が衝立は9.5%、Sumi は0.8%で、Sumi のほうが少ない。ほかの評価セットでの値と学習データの構成は、[モデルカード](https://huggingface.co/i2bskn/tsuitate-v0.1)にある。
+On the evaluation data published by the author of Sumi, the false positive rate on 2,000 texts without PII is 9.5% for Tsuitate and 0.8% for Sumi, so Sumi produces fewer false positives. Results on the other evaluation sets and the composition of the training data are in the [model card](https://huggingface.co/i2bskn/tsuitate-v0.1).
 
-## 限界
+## Limitations
 
-- 評価セットは合成データである。実際のプロンプトでの値は測っていない
-- 会員番号・社員番号は組織ごとに形が違う。学習データにない形は漏れやすい
-- 氏名の直後の「さん」を氏名に含めて隠すことがある
-- 検出漏れは0ではない。漏れが許されない用途では、ルールによる検出や人の確認と組み合わせること
+- The evaluation sets are synthetic. Performance on real prompts has not been measured
+- Membership numbers and employee numbers have a different format in each organization. Formats that are not in the training data are more likely to leak
+- The honorific "さん" right after a name is sometimes masked as part of the name
+- Leaks are not zero. Where a leak is not acceptable, combine the model with rule-based detection or human review
 
-## 開発
+## Development
 
 ```bash
 python -m unittest discover -s tests
 ```
 
-`torch` が入っていない Python では、推論を含むテストを飛ばす。
+Tests that run inference are skipped when `torch` is not installed.
 
-## ライセンス
+## License
 
-Apache License 2.0（[LICENSE](LICENSE)）。モデルの重みは [sbintuitions/modernbert-ja-70m](https://huggingface.co/sbintuitions/modernbert-ja-70m)（MIT）をもとに、[nvidia/Nemotron-PII-Japan](https://huggingface.co/datasets/nvidia/Nemotron-PII-Japan) と [globis-university/aozorabunko-clean](https://huggingface.co/datasets/globis-university/aozorabunko-clean)（どちらも CC BY 4.0）を使って学習した。出典表示は [NOTICE](NOTICE) にある。
+Apache License 2.0 ([LICENSE](LICENSE)). The model weights are based on [sbintuitions/modernbert-ja-70m](https://huggingface.co/sbintuitions/modernbert-ja-70m) (MIT) and were trained on [nvidia/Nemotron-PII-Japan](https://huggingface.co/datasets/nvidia/Nemotron-PII-Japan) and [globis-university/aozorabunko-clean](https://huggingface.co/datasets/globis-university/aozorabunko-clean) (both CC BY 4.0). Attribution notices are in [NOTICE](NOTICE).
+
+## Author
+
+[i2bskn](https://i2bskn.com)

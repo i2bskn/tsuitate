@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tsuitate"
-version = "0.1.0"
-description = "日本語の文章から個人情報を検出・マスキングする"
+version = "0.1.1"
+description = "Detect and mask personally identifiable information (PII) in Japanese text"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -22,6 +22,7 @@ classifiers = [
 dependencies = ["torch", "transformers>=4.48.0"]
 
 [project.urls]
+Homepage = "https://i2bskn.com"
 Repository = "https://github.com/i2bskn/tsuitate"
 Issues = "https://github.com/i2bskn/tsuitate/issues"
 
